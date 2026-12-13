@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below."
+title: "PIVOT: Adaptive Optimization of Principal Axes in Standard-Error Units"
+type: software
+authors:
+  - name: "Anonymous Authors"
+license: MIT
+repository-code: "https://github.com/Hik289/manifold_orthogonal"
+keywords:
+  - optimization
+  - adaptive gradient methods
+  - natural gradient
+  - Gaussian mixtures
+  - principal axes
+  - standard errors
+preferred-citation:
+  type: generic
+  title: "PIVOT: Adaptive Optimization of Principal Axes in Standard-Error Units"
+  authors:
+    - name: "Anonymous Authors"
+  year: 2027
+  notes: "Under review at ICML 2027"
