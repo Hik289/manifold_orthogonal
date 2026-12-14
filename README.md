@@ -206,17 +206,17 @@ Test error (%). Rel.: reduction of the error of the best baseline by PIVOT.
 
 ### Ablations
 
-First row: test NLL (test error for MNIST) of PIVOT. Other rows: change when one part is replaced. Every variant selects its step size from {0.01, 0.03, 0.1}, the natural gradient from {0.001, 0.003, 0.01, 0.03, 0.1}.
+First row: test NLL (test error for MNIST) of PIVOT. Other rows: change when one part is replaced. Every variant selects its step size from {0.01, 0.03, 0.1}, unweighted turns also from 0.003 (and 0.001 on CIFAR-10 patches), the natural gradient from nine values between 0.001 and 10, with the mixture weights at step size 0.1 above 0.1.
 
 | Variant | Superconduct | MiniBooNE | CIFAR-10 patches | MNIST |
 |:--|--:|--:|--:|--:|
 | **PIVOT** | **−43.37** | **27.77** | **14.91** | **3.40 %** |
 | Euclidean location | −0.25 | −0.01 | +0.01 | +3.2 % |
-| unweighted turns | −0.46 | −0.02 | +0.86 | −6.5 % |
+| unweighted turns | −0.46 | −0.02 | +0.15 | −6.5 % |
 | no transport | −0.21 | −0.01 | +0.02 | +9.1 % |
 | c₀ = 0.01 | −0.44 | +0.00 | +0.01 | +6.2 % |
 | c₀ = 1 | −0.24 | −0.01 | +0.01 | −5.9 % |
-| natural gradient | +1.98 | +0.12 | +1.83 | +7.9 % |
+| natural gradient | −0.71 | +0.19 | +0.01 | −7.4 % |
 
 ### Constant step sizes
 
@@ -326,7 +326,7 @@ The 7 tests run in a few seconds on a CPU. They check that
 ```bash
 python experiments/prepare_data.py          # OpenML and torchvision data sets -> data/
 bash scripts/reproduce_synthetic.sh         # one Gaussian: 128 runs
-bash scripts/reproduce_density.sh           # mixture densities: 180 + 84 runs, restarts, EM reference
+bash scripts/reproduce_density.sh           # mixture densities: 180 + 105 runs, restarts, EM reference
 bash scripts/reproduce_classifiers.sh       # mixture classifiers: 112 runs
 bash scripts/reproduce_mechanism.sh         # constant step sizes, gradient noise, condition numbers, cost
 python experiments/summarize.py             # every result table, recomputed from results/
@@ -341,7 +341,7 @@ every run whose record exists, so an interrupted grid resumes where it stopped.
 | :-- | :-- | --: | :-- |
 | One Gaussian | `synthetic.txt` | 128 | d ∈ {8, 32} × spread ∈ {2, 4, 6, 8} × 4 methods × 4 step sizes |
 | Mixture densities | `density.txt` | 180 | 9 data sets × 5 methods × 4 step sizes |
-| Ablations | `density_ablation.txt` | 80 | 4 data sets × 6 variants × 3 step sizes (5 for the natural gradient) |
+| Ablations | `density_ablation.txt` | 101 | 4 data sets × 5 variants × 3 step sizes; unweighted turns also at 0.003 (and 0.001 on CIFAR-10 patches); the natural gradient at 9 step sizes from 0.001 to 10 |
 | Location check | `density_ablation_location.txt` | 4 | Euclidean location on the 2 data sets of the restarts |
 | Restarts | `restarts_source.txt`, `restarts.txt` | 4 + 7 | each method restarted from the state of the other |
 | Mixture classifiers | `classifiers.txt` | 112 | 7 data sets × 4 methods × 4 step sizes |

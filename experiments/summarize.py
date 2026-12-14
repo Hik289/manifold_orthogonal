@@ -174,7 +174,7 @@ def classifiers():
 def ablations():
     base = {}
     for ds, grid, metric in ABL_DS:
-        sel = select(load(grid, ds), metric, lrs=[1e-2, 3e-2, 1e-1])
+        sel = select(load(grid, ds), metric)  # the run of PIVOT in the main tables
         base[ds] = sel.get('pivot')
     if not any(base.values()):
         return None
@@ -271,8 +271,9 @@ def markdown():
     md = ablations()
     if md:
         parts += ['### Ablations', 'First row: test NLL (test error for MNIST) of PIVOT. Other rows: change when one '
-                  'part is replaced. Every variant selects its step size from {0.01, 0.03, 0.1}, the natural gradient '
-                  'from {0.001, 0.003, 0.01, 0.03, 0.1}.', md]
+                  'part is replaced. Every variant selects its step size from {0.01, 0.03, 0.1}, unweighted turns also '
+                  'from 0.003 (and 0.001 on CIFAR-10 patches), the natural gradient from nine values between 0.001 '
+                  'and 10, with the mixture weights at step size 0.1 above 0.1.', md]
     md, _ = constant_lr()
     if md:
         parts += ['### Constant step sizes', 'One Gaussian in d = 32 with log-scales spread over [−3, 3]: mean excess '

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Mixtures of 8 Gaussians on eight tabular data sets and CIFAR-10 patches (180 runs), the ablations (80 + 4 runs)
+# Mixtures of 8 Gaussians on eight tabular data sets and CIFAR-10 patches (180 runs), the ablations (101 + 4 runs)
 # and the restarts (11 runs), 2000 epochs each on CPU, then the EM reference on the same splits.
 set -euo pipefail
 cd "$(dirname "$0")/.."
