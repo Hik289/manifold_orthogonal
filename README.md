@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1>PIVOT: Adaptive Optimization of Principal Axes<br>in Standard-Error Units</h1>
+<h1>PIVOT: Adaptive Optimization of Principal Axes in Standard-Error Units</h1>
 
 <p>
   <b>Anonymous Authors</b><br>
@@ -28,9 +28,9 @@
 </div>
 
 <p align="center">
-  <img src="assets/pivot_overview.png" width="100%" alt="Three panels. (1) An elongated and a nearly round Gaussian with their principal axes; a shaded wedge shows one standard error of the angle of the axes from 20 draws: plus or minus 2 degrees for the elongated Gaussian and plus or minus 43 degrees for the nearly round one. The standard errors from n draws are sigma_i over root n for a location, one over root 2n for a log-scale and one over 2 root n sinh Delta for an angle. (2) Heat maps of the Fisher information of a Gaussian in three dimensions: coupled blocks spanning three decades, with Adam's condition number 8367, in the coordinates of a Cholesky factor; the identity, with condition number 1, in standard-error coordinates. (3) Excess validation negative log-likelihood of one Gaussian in 32 dimensions with log-scale spread 8 over 2000 epochs: PIVOT reaches the maximum-likelihood fit within about 150 epochs, while Adam-Chol, Adam-Frame and RAdam end 2 to 6 nats above it.">
+  <img src="assets/pivot_overview.png" width="100%" alt="Three panels. (a) Pairs of glass ellipsoids before (grey) and after a small turn: turning by the same angle of 0.1 radians moves an elongated Gaussian by a Kullback-Leibler divergence of 0.26 and a nearly round one by 0.002, while turning both by the same 0.3 standard errors moves them by 0.045 and 0.041. (b) The curvature an adaptive method sees near the optimum after its diagonal scaling, drawn as three glass solids with gradient iterates: a tilted, elongated ellipsoid for a Cholesky factor, where the iterates zigzag; an axis-aligned elongated ellipsoid for a fixed frame, where they crawl; and a round ball for standard errors, where they go straight to the optimum. (c) One iteration of PIVOT as five cards: the gradient, its conversion to standard errors, an adaptive step, a Cayley turn of the axes, and carrying the moments to the new frame.">
 </p>
-<p align="center"><sub><b>Figure 1. PIVOT at a glance.</b> <b>(1)</b> From <i>n</i> draws, the angle between two principal axes is known to ±1/(2√<i>n</i> sinh Δ) radians, where Δ is the gap between their log standard deviations: precisely for an elongated Gaussian, hardly at all for a round one. <b>(2)</b> Measured in these standard errors, the Fisher information of a Gaussian is the identity; in the coordinates of a Cholesky factor it spans orders of magnitude. <b>(3)</b> Adam in standard-error units (PIVOT) fits one Gaussian in 32 dimensions in a fraction of the epochs that Adam needs in the usual coordinates, and ends at the maximum-likelihood fit.</sub></p>
+<p align="center"><sub><b>Figure 1. PIVOT measures steps in standard errors.</b> <b>(a)</b> Turning by a fixed angle changes an elongated Gaussian (grey: before the turn) far more than a round one; turning by a fixed number of standard errors changes both alike. <b>(b)</b> Curvature near the optimum after diagonal scaling, with gradient iterates; its condition number κ<sub>A</sub> is 1 only in standard errors. <b>(c)</b> One iteration of PIVOT.</sub></p>
 
 > **TL;DR.** PIVOT runs Adam on the location, the principal axes and the log-scales of every Gaussian component,
 > with every coordinate measured in its own standard error. In these units the Fisher information is the identity
