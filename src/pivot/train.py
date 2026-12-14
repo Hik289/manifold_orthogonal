@@ -21,8 +21,33 @@ def build(a, D):
     X, y, d = D['Xtr'], D['ytr'], D['d']
     if a.task in ('dgmm', 'gmm'):
         C = int(y.max().item()) + 1 if a.task == 'dgmm' else 1
-        return GaussMix(X, y, C, a.K, param, init=a.init, seed=a.seed)
+        m = GaussMix(X, y, C, a.K, param, init=a.init, seed=a.seed)
+        m.alpha = a.alpha
+        return m
     raise ValueError(a.task)
+
+
+@torch.no_grad()
+def canon(model):
+    """parametrization-free state of a mixture: means, precisions and weights"""
+    if not isinstance(model, GaussMix):
+        return None
+    W = model.prims.factor()
+    return dict(mu=model.prims.mu.detach().clone(), P=(W @ W.transpose(-1, -2)).detach().double(),
+                mix=model.mix.detach().clone(), prior=model.prior.detach().clone())
+
+
+@torch.no_grad()
+def restart(model, c):
+    """re-initialize a mixture of any parametrization at the state c written by canon()"""
+    from .prims import Prims
+    lam, V = torch.linalg.eigh(c['P'])
+    V[torch.linalg.det(V) < 0, :, 0] *= -1
+    s0, R0 = (-0.5 * lam.log()).float(), V.float()
+    old = model.prims
+    model.prims = Prims(old.K, old.d, old.param, s0, R0, c['mu'].float())
+    model.mix.copy_(c['mix'])
+    model.prior.copy_(c['prior'])
 
 
 def geometry(model):
@@ -112,6 +137,7 @@ def main():
     ap.add_argument('--epochs', type=int, default=2000)
     ap.add_argument('--bs', type=int, default=0, help='0 = full batch')
     ap.add_argument('--K', type=int, default=4)
+    ap.add_argument('--alpha', type=float, default=0.0, help='dgmm: weight of the generative term per dimension')
     ap.add_argument('--init', default='iso')
     ap.add_argument('--c0', type=float, default=0.1)
     ap.add_argument('--b1', type=float, default=0.9)
@@ -132,6 +158,8 @@ def main():
     ap.add_argument('--dequant', type=float, default=None,
                     help='std of the Gaussian dequantization of standardized tabular features (default 0.01 for gmm)')
     ap.add_argument('--ckpt_epochs', default='', help='comma-separated epochs at which to save model and optimizer')
+    ap.add_argument('--init_from', default='', help='start a mixture from the means, covariances and weights stored in a '
+                                                    'checkpoint of any method (written by --ckpt_epochs)')
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
     torch.set_num_threads(a.threads)
@@ -149,6 +177,8 @@ def main():
         kw['dequant'] = a.dequant
     D = load(a.data, **kw)
     model = build(a, D)
+    if a.init_from:
+        restart(model, torch.load(a.init_from, weights_only=False)['canon'])
     opts = make_opts(a, model)
     base = [[pg['lr'] for pg in o.param_groups] for o in opts]
     Xtr, ytr = D['Xtr'], D['ytr']
@@ -159,7 +189,7 @@ def main():
     hist, t, t0 = [], 0, time.time()
     best, best_ep, best_rec = float('inf'), -1, None
     prim = PRIMARY[a.task]
-    diverged = False
+    diverged, step_error = False, None
     for ep in range(1, a.epochs + 1):
         perm = torch.randperm(n) if bs < n else torch.arange(n)
         run_loss = 0.0
@@ -179,8 +209,12 @@ def main():
                 diverged = True
                 break
             loss.backward()
-            for o in opts:
-                o.step()
+            try:
+                for o in opts:
+                    o.step()
+            except Exception as e:  # recorded as a divergence, with the message
+                diverged, step_error = True, repr(e)
+                break
             run_loss += loss.item()
             t += 1
         if diverged:
@@ -198,7 +232,7 @@ def main():
             rec = dict(ep=ep, train_loss=run_loss / nb, val=va, test=te, spread=spread, time=time.time() - t0)
             hist.append(rec)
             if a.ckpt_epochs and ep in [int(e) for e in a.ckpt_epochs.split(',')]:
-                ck = dict(model=model.state_dict(), ep=ep, lr_factor=f)
+                ck = dict(model=model.state_dict(), ep=ep, lr_factor=f, canon=canon(model))
                 if isinstance(opts[0], PIVOT):
                     ck['pivot_state'] = opts[0].st
                     ck['turn_cap'] = (opts[0].n_cap, opts[0].n_turn, opts[0].max_turn)
@@ -208,9 +242,13 @@ def main():
             model.train()
     out = dict(args=vars(a), hist=hist, best_ep=best_ep, best=best_rec, final=hist[-1] if hist else None,
                diverged=diverged, n_train=n, d=D['d'], data=D['name'], time=time.time() - t0)
+    if step_error:
+        out['step_error'] = step_error
     if isinstance(opts[0], PIVOT):
         o = opts[0]
         out['turn_cap'] = dict(n_cap=o.n_cap, n_turn=o.n_turn, max_turn=o.max_turn)
+        if hasattr(o, 'n_clip'):
+            out['loc_clip'] = dict(n_clip=o.n_clip, n_loc=o.n_loc, max_loc=o.max_loc, c_beta=o.c_beta)
     if a.vstats and not diverged:
         try:
             out['vstats'] = vstats(a, model, opts)

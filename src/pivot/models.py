@@ -80,11 +80,16 @@ class GaussMix(nn.Module):
         lp = self.comp_logpdf(x).view(-1, self.C, self.Kc) + torch.log_softmax(self.mix, 1)[None]
         return torch.logsumexp(lp, -1) + torch.log_softmax(self.prior, 0)[None]
 
+    alpha = 0.0     # hybrid classifier: weight of the generative term log p(x, y) per dimension (0: discriminative)
+
     def loss(self, X, y):
         s = self.class_scores(X)
         if self.C == 1:
             return -s[:, 0].mean()
-        return F.cross_entropy(s, y)
+        ce = F.cross_entropy(s, y)
+        if self.alpha > 0:
+            return ce - (self.alpha / self.d) * s.gather(1, y[:, None]).mean()
+        return ce
 
     @torch.no_grad()
     def evaluate(self, X, y, Xs, ys):

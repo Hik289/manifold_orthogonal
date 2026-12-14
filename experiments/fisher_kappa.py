@@ -91,5 +91,49 @@ def main():
         print(k, {a: ('%.3g' % b) for a, b in v.items()})
 
 
+def kappa_curve(d=32, spreads=None, c0=0.1):
+    """kappa_A of every coordinate system against the spread S of the log-scales (d = 32, random axes);
+    writes out/kappa_curve.json for fig_mech.py"""
+    import numpy as np
+    spreads = list(np.linspace(0.5, 8.0, 16)) if spreads is None else spreads
+    I, J = torch.triu_indices(d, d, 1)
+    D = d * (d + 3) // 2
+    tri = torch.tril_indices(d, d, -1)
+    res = {k: [] for k in ('adam_chol', 'adam_cayley', 'radam', 'pivot')}
+    for S in spreads:
+        Q, s = setup(d, S)
+        Sig = Q @ torch.diag(torch.exp(2 * s)) @ Q.T
+        P = torch.linalg.inv(Sig)
+        U = torch.linalg.cholesky(P)
+        th0 = torch.cat([torch.zeros(d), torch.log(torch.diagonal(U)), U[tri[0], tri[1]]])
+
+        def sig_chol(th):
+            Um = torch.diag(torch.exp(th[d:2 * d])).index_put((tri[0], tri[1]), th[2 * d:])
+            return torch.linalg.inv(Um @ Um.T)
+
+        JS = torch.autograd.functional.jacobian(sig_chol, th0)
+        Jm = torch.cat([torch.eye(d), torch.zeros(d, D - d)], 1)
+        F_ch = fisher_from(Jm, JS, Sig)
+        rot = 4 * torch.sinh(s[I] - s[J]) ** 2
+        F_fr = torch.block_diag(torch.linalg.inv(Sig), 2 * torch.eye(d), torch.diag(rot))
+        Pv = torch.cat([torch.diagonal(F_fr)[:2 * d].sqrt(), rot.sum().sqrt().expand(len(rot))])
+        F_se = torch.diag(torch.cat([torch.ones(2 * d), rot / (rot + c0 ** 2)]))
+        res['adam_chol'].append(kappa_A(F_ch))
+        res['adam_cayley'].append(kappa_A(F_fr))
+        res['radam'].append(kappa_A(F_fr, Pv))
+        res['pivot'].append(kappa_A(F_se))
+    out = dict(S=[float(x) for x in spreads], d=d, c0=c0, kappa=res)
+    os.makedirs(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out'), exist_ok=True)
+    json.dump(out, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out', 'kappa_curve.json'), 'w'),
+              indent=1)
+    return out
+
+
 if __name__ == '__main__':
-    main()
+    import sys
+    if 'curve' in sys.argv:
+        o = kappa_curve()
+        for k, v in o['kappa'].items():
+            print(k, ' '.join('%.3g' % x for x in v))
+    else:
+        main()

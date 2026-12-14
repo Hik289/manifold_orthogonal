@@ -28,7 +28,7 @@
 </div>
 
 <p align="center">
-  <img src="assets/pivot_overview.png" width="100%" alt="Three panels. (1) An elongated and a nearly round Gaussian with their principal axes; a shaded wedge shows one standard error of the angle of the axes from 20 draws: plus or minus 2 degrees for the elongated Gaussian and plus or minus 43 degrees for the nearly round one. The standard errors from n draws are sigma_i over root n for a location, one over root 2n for a log-scale and one over 2 root n sinh Delta for an angle. (2) Heat maps of the Fisher information of a Gaussian in three dimensions: dense, spanning three decades, with Adam's condition number 8367, in the coordinates of a Cholesky factor; the identity, with condition number 1, in standard-error coordinates. (3) Excess validation negative log-likelihood of one Gaussian in 32 dimensions with log-scale spread 8 over 2000 epochs: PIVOT reaches the maximum-likelihood fit within about 150 epochs, while Adam on a Cholesky factor, Adam on a fixed frame and Riemannian Adam end 2 to 6 nats above it.">
+  <img src="assets/pivot_overview.png" width="100%" alt="Three panels. (1) An elongated and a nearly round Gaussian with their principal axes; a shaded wedge shows one standard error of the angle of the axes from 20 draws: plus or minus 2 degrees for the elongated Gaussian and plus or minus 43 degrees for the nearly round one. The standard errors from n draws are sigma_i over root n for a location, one over root 2n for a log-scale and one over 2 root n sinh Delta for an angle. (2) Heat maps of the Fisher information of a Gaussian in three dimensions: coupled blocks spanning three decades, with Adam's condition number 8367, in the coordinates of a Cholesky factor; the identity, with condition number 1, in standard-error coordinates. (3) Excess validation negative log-likelihood of one Gaussian in 32 dimensions with log-scale spread 8 over 2000 epochs: PIVOT reaches the maximum-likelihood fit within about 150 epochs, while Adam-Chol, Adam-Frame and RAdam end 2 to 6 nats above it.">
 </p>
 <p align="center"><sub><b>Figure 1. PIVOT at a glance.</b> <b>(1)</b> From <i>n</i> draws, the angle between two principal axes is known to ±1/(2√<i>n</i> sinh Δ) radians, where Δ is the gap between their log standard deviations: precisely for an elongated Gaussian, hardly at all for a round one. <b>(2)</b> Measured in these standard errors, the Fisher information of a Gaussian is the identity; in the coordinates of a Cholesky factor it spans orders of magnitude. <b>(3)</b> Adam in standard-error units (PIVOT) fits one Gaussian in 32 dimensions in a fraction of the epochs that Adam needs in the usual coordinates, and ends at the maximum-likelihood fit.</sub></p>
 
@@ -63,7 +63,12 @@ step back to the location, the axes and the log-scales.
   Σ = R diag(e<sup>2s</sup>) Rᵀ; any other parameter goes to the optimizer of your choice. A step costs O(d³) per
   component, as for any method that keeps the axes on SO(d).
 
-<!-- RESULTS-SUMMARY -->
+### Results at a glance
+
+- **One Gaussian.** PIVOT ends within 0.001 nats of the maximum-likelihood fit at every spread of the log-scales, in 8 and in 32 dimensions; the best baseline, Adam-Chol, ends up to 2.14 nats above it.
+- **Noise.** At a constant step size of 10⁻³, PIVOT settles 0.0008 nats above the fit and Adam on a Cholesky factor 0.065 nats above it, 77 times higher; with i.i.d. minibatches the floor of PIVOT is 0.0089 nats, where the theory predicts 0.0088.
+- **Mixture densities.** PIVOT has the lowest validation NLL of all methods at epoch 100 on 7 of 9 data sets and reaches the final NLL of the best baseline up to 98 times sooner. Its final test NLL is the best or within 0.05 nats of the best on 8 of 9 data sets; on Eye movements it ends in a worse local optimum, which it avoids when restarted from the state of Adam after 200 epochs (below).
+- **Mixture classifiers.** PIVOT has the lowest test error on 4 of 7 data sets, at most 2.7 % above the best baseline on the others and 4.7 % below it on MiniBooNE; the conditional likelihood does not see the directions that standard-error units whiten, as the theory predicts.
 
 ## Method
 
@@ -95,7 +100,10 @@ v_\xi\leftarrow e^{2s'}\odot(Q\circ Q)^\top(e^{-2s}\odot v_\xi),\qquad Q=\mathrm
 ```
 
 The moments of the location are carried to the turned and rescaled frame; those of the log-scales and of the turns
-need no correction. A turn is capped at one radian per step and the axes are re-orthonormalized every 50 steps.
+need no correction. Each entry of the location direction is clipped at $C_\beta=(1-\beta_1)/\sqrt{(1-\beta_2)(1-\beta_1^2/\beta_2)}$
+(7.27 for the default betas), the bound that Adam's direction obeys in fixed coordinates. A turn is capped at one radian
+per step, and the axes are re-orthonormalized every 50 steps. Both act rarely: the cap only at the largest learning rate
+and the clip only in the classifiers and on CIFAR-10 patches, each on fewer than one coordinate in 10,000.
 
 **Baselines.** `python -m pivot.train --method ...` implements every method of the paper on the same models:
 `adam_chol` (Adam on a Cholesky factor of the precision), `sgd_chol` (SGD with Nesterov momentum on the same
@@ -111,7 +119,7 @@ and random axes, where κ(Σ) = 1.6·10⁵.
 
 | | Adam, Cholesky | Adam, fixed frame | Riemannian Adam | **PIVOT** |
 | :-- | :-: | :-: | :-: | :-: |
-| Fisher information | dense | Σ⁻¹, 2I, 4 sinh²Δᵢⱼ | Σ⁻¹, 2I, 4 sinh²Δᵢⱼ | **I** |
+| Fisher information | dense blocks | Σ⁻¹, 2I, 4 sinh²Δᵢⱼ | Σ⁻¹, 2I, 4 sinh²Δᵢⱼ | **I** |
 | Condition number of Adam's step, κ<sub>A</sub> | ≈ κ(Σ) | ≥ sinh Δ / sinh δ | ≥ sinh²Δ / sinh²δ | **1** |
 | κ<sub>A</sub> for d = 32 | 1.9·10⁵ | 9.8·10⁵ | 1.1·10⁶ | **1** |
 | KL of one step grows with | the units of the data | Σᵢ﹤ⱼ sinh²Δᵢⱼ | sinh²Δ | **nothing** (≤ ½DC<sub>β</sub>²η²) |
@@ -124,11 +132,20 @@ Gaussian and C<sub>β</sub> = (1−β₁)/√((1−β₂)(1−β₁²/β₂)) bo
   $`(z,(z\odot z-\mathbf 1)/\sqrt2,(-\mathrm{sign}(\Delta_{ij})z_iz_j)_{i<j})`$ with $`z`$ standard normal: its
   covariance is the identity, which also gives the classical asymptotic law of sample eigenvectors.
 - **Mixtures.** For a mixture, the Fisher block of components *k* and *l* differs from
-  $`\pi_k I`$ (or 0) by at most a constant times $`\sqrt{\pi_k\pi_l}(\epsilon_k\epsilon_l)^{1/4}`$, where
+  $`\pi_k I`$ (or 0) by at most $`\sqrt{15\,\pi_k\pi_l}\,(\epsilon_k\epsilon_l)^{1/4}`$ in operator norm, where
   $`\epsilon_k`$ is the overlap of component *k* with the others.
 - **Noise at matched speed.** In the linear model near a minimizer, at the same slowest contraction rate, Adam in
   coordinates with Fisher diagonal F leaves a stationary excess loss larger than PIVOT's by the factor
   $`\frac1D\sum_i\sqrt{F_{ii}/\min_jF_{jj}}`$: 66 for the rotations of the Gaussian above.
+- **Efficiency.** With steps $`1/(k\sqrt B)`$, the iterate of PIVOT in the same linear model is exactly the
+  maximum-likelihood estimate from the $`kB`$ draws it has seen; Adam in coordinates with diagonal F needs more than
+  $`(1+\bar r(F))/4`$ times as many draws for the same accuracy, where $`\bar r(F)`$ is the factor above (16.7 for the
+  rotations of the Gaussian above).
+- **Data that are not Gaussian.** Under an elliptical law with kurtosis parameter $`\kappa_e`$ (for example a
+  multivariate *t* law), the Gaussian loss keeps its optimum and its curvature, and the gradient noise keeps one scale per
+  block: $`1`$, $`1+\tfrac32\kappa_e`$ and $`1+\kappa_e`$ for locations, log-scales and turns.
+- **Classifiers see less.** For a mixture classifier, the Fisher information of the conditional likelihood is dominated by
+  that of the joint likelihood and has rank at most $`(K-1)(D+1)`$, so no coordinates make its noise white.
 - **Convergence.** Under smoothness of the loss in the chart of every step and bounded gradient noise, PIVOT reaches
   stationarity at the rate $`O(\log T/\sqrt T)`$ of Adam.
 
@@ -137,23 +154,103 @@ Gaussian and C<sub>β</sub> = (1−β₁)/√((1−β₂)(1−β₁²/β₂)) bo
 Every model is trained once for 2000 epochs; the learning rate of every method is selected from four values on
 validation data, and test values are read at the epoch of the best validation value.
 
+<p align="center">
+  <img src="assets/pivot_results.png" width="100%" alt="Three panels. (1) One Gaussian in 32 dimensions: excess test negative log-likelihood over the maximum-likelihood fit against the spread of the log-scales; PIVOT stays within 0.001 nats at every spread while the baselines rise to several nats. (2) Excess test NLL at a constant learning rate against the learning rate: PIVOT settles up to 77 times closer to the fit than Adam on a Cholesky factor, and its floor with i.i.d. minibatches lies on the line that the theory predicts. (3) Validation NLL of a mixture of eight Gaussians on 8 by 8 patches of CIFAR-10 images (63 dimensions) over 2000 epochs: PIVOT falls below the EM reference within about 60 epochs and reaches the final value of Adam on a Cholesky factor 33 times sooner.">
+</p>
+<p align="center"><sub><b>Figure 2. Results.</b> <b>(1)</b> One Gaussian in 32 dimensions: excess test NLL over the maximum-likelihood fit against the spread of the log-scales. <b>(2)</b> Constant learning rates: the noise floor of every method; dotted, the floor that the theory predicts for PIVOT. <b>(3)</b> Validation NLL of a mixture of eight Gaussians on CIFAR-10 patches; dashed, EM from the same start.</sub></p>
+
 ### One Gaussian
 
-One Gaussian in d = 32 with random axes and log-scales equally spaced over [−S/2, S/2], fitted to 2000 draws.
-Each cell gives the excess test NLL over the maximum-likelihood fit (nats) and the first epoch at which the
-validation NLL is within 0.01 nats of the fit (— : not within 2000 epochs).
+Excess test NLL over the maximum-likelihood fit (nats) · first epoch within 0.01 nats of the fit on validation data.
 
-| Spread S of the log-scales | Adam, Cholesky | Adam, fixed frame | Riemannian Adam | **PIVOT** |
+| d | Spread S | Adam-Chol | Adam-Frame | RAdam | PIVOT |
+|:--|--:|--:|--:|--:|--:|
+| 8 | 2 | < 0.001 · 50 | < 0.001 · 1050 | 0.005 · 50 | **< 0.001 · 50** |
+| 8 | 4 | < 0.001 · 350 | < 0.001 · 600 | < 0.001 · 400 | **< 0.001 · 50** |
+| 8 | 6 | 0.015 · — | < 0.001 · 1350 | < 0.001 · 1600 | **< 0.001 · 50** |
+| 8 | 8 | 1.052 · — | 0.032 · — | 0.500 · — | **< 0.001 · 50** |
+| 32 | 2 | < 0.001 · 1250 | < 0.001 · 1050 | 0.002 · 1200 | **< 0.001 · 50** |
+| 32 | 4 | < 0.001 · 1050 | 0.029 · — | 0.030 · — | **< 0.001 · 150** |
+| 32 | 6 | 0.002 · 2000 | 0.213 · — | 0.527 · — | **< 0.001 · 150** |
+| 32 | 8 | 2.142 · — | 2.866 · — | 5.531 · — | **< 0.001 · 150** |
+
+### Mixture densities
+
+Test NLL (nats). Gain: best baseline minus PIVOT. Speed-up: epochs the best baseline needs to reach its best validation NLL over the epochs PIVOT needs to reach it. EM: expectation maximization from the same start.
+
+| Data set | d | SGD-Chol | RAdam | Adam-Frame | Adam-Chol | PIVOT | Gain | Speed-up | EM |
+|:--|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| Superconduct | 64 | −31.51 | −43.02 | −42.42 | −41.85 | **−43.37** | +0.34 | 1.6× | −38.38 |
+| CIFAR-10 patches | 63 | 17.22 | 17.09 | 15.41 | 15.23 | **14.91** | +0.33 | 33× | 15.20 |
+| MiniBooNE | 50 | 27.90 | **27.76** | 27.86 | 28.01 | 27.77 | −0.01 | 11× | 28.83 |
+| Higgs | 24 | 26.70 | **26.60** | 26.70 | 26.64 | 26.62 | −0.02 | — | 26.66 |
+| CPU activity | 21 | −2.77 | **−4.49** | −4.47 | −4.48 | −4.46 | −0.03 | — | −3.73 |
+| House 16H | 16 | 5.26 | 5.06 | 5.00 | 5.01 | **4.45** | +0.55 | 98× | 4.54 |
+| Eye movements | 15 | 5.69 | 3.42 | **2.74** | 2.82 | 3.20 | −0.46 | — | 3.64 |
+| Miami housing | 12 | 2.63 | 1.31 | 0.96 | **0.69** | 0.74 | −0.05 | 1.6× | 1.21 |
+| Magic telescope | 10 | 6.32 | 6.26 | 6.27 | 6.30 | **6.23** | +0.03 | — | 6.36 |
+
+### Mixture classifiers
+
+Test error (%). Rel.: reduction of the error of the best baseline by PIVOT.
+
+| Data set | RAdam | Adam-Frame | Adam-Chol | PIVOT | Rel. |
+|:--|--:|--:|--:|--:|--:|
+| MNIST | **3.31** | 3.39 | 3.52 | 3.40 | −2.7 % |
+| Fashion-MNIST | 16.09 | 16.10 | 16.03 | **15.77** | +1.6 % |
+| Kuzushiji-MNIST | 13.03 | 13.48 | **12.58** | 12.81 | −1.8 % |
+| MiniBooNE | 6.59 | 6.43 | 6.65 | **6.13** | +4.7 % |
+| Higgs | **30.42** | 31.31 | 30.59 | 30.65 | −0.8 % |
+| Eye movements | 50.80 | 50.53 | 52.45 | **50.34** | +0.4 % |
+| Magic telescope | 12.62 | 12.59 | 13.17 | **12.22** | +2.9 % |
+
+### Ablations
+
+First row: test NLL (test error for MNIST) of PIVOT. Other rows: change when one part is replaced. Every variant selects its step size from {0.01, 0.03, 0.1}, the natural gradient from {0.001, 0.003, 0.01, 0.03, 0.1}.
+
+| Variant | Superconduct | MiniBooNE | CIFAR-10 patches | MNIST |
 |:--|--:|--:|--:|--:|
-| 2 | < 0.001 · 1250 | < 0.001 · 1050 | 0.002 · 1200 | **< 0.001 · 50** |
-| 4 | < 0.001 · 1050 | 0.029 · — | 0.030 · — | **< 0.001 · 150** |
-| 6 | 0.002 · 2000 | 0.213 · — | 0.527 · — | **< 0.001 · 150** |
-| 8 | 2.142 · — | 2.866 · — | 5.531 · — | **< 0.001 · 150** |
+| **PIVOT** | **−43.37** | **27.77** | **14.91** | **3.40 %** |
+| Euclidean location | −0.25 | −0.01 | +0.01 | +3.2 % |
+| unweighted turns | −0.46 | −0.02 | +0.86 | −6.5 % |
+| no transport | −0.21 | −0.01 | +0.02 | +9.1 % |
+| c₀ = 0.01 | −0.44 | +0.00 | +0.01 | +6.2 % |
+| c₀ = 1 | −0.24 | −0.01 | +0.01 | −5.9 % |
+| natural gradient | +1.98 | +0.12 | +1.83 | +7.9 % |
 
-PIVOT selects the same learning rate at every spread and reaches the fit by epoch 150; the baselines slow down as
-the spread grows, as the condition numbers in the theory table predict.
+### Constant step sizes
 
-<!-- RESULTS -->
+One Gaussian in d = 32 with log-scales spread over [−3, 3]: mean excess test NLL over the maximum-likelihood fit in the last 500 of 2000 epochs, minibatches reshuffled every epoch (first four columns) or drawn i.i.d.
+
+| Step size | Adam-Chol | Adam-Frame | RAdam | PIVOT | PIVOT, i.i.d. | Theory, i.i.d. |
+|:--|--:|--:|--:|--:|--:|--:|
+| 0.001 | 0.0649 | 0.2978 | — | 0.0008 | 0.0089 | 0.0088 |
+| 0.002 | 0.0926 | 0.4469 | — | 0.0038 | 0.0176 | 0.0178 |
+| 0.003 | — | — | 0.5174 | — | — | — |
+| 0.005 | 0.2393 | 1.1085 | — | 0.0275 | 0.0432 | 0.0456 |
+| 0.01 | 0.4716 | 1.6904 | 0.2910 | 0.0681 | 0.0843 | 0.0951 |
+| 0.02 | 0.9353 | 3.0650 | 0.3973 | 0.1495 | 0.1639 | 0.2083 |
+| 0.05 | 2.5638 | 6.2060 | 0.8408 | 0.3861 | 0.3776 | 0.7292 |
+| 0.1 | — | — | 1.6591 | — | — | — |
+| 0.2 | — | — | 4.0850 | — | — | — |
+
+### Restarts
+
+Each method restarted from the state of the other with a fresh optimizer and schedule: on Eye movements at the selected step sizes, on Miami housing at step size 0.03, where PIVOT also ends in a worse basin (at its selected step size 0.1 it has the lowest validation NLL there). Reach: first epoch after the restart at which the validation NLL is at most the best value of Adam-Chol.
+
+| Data set | Method | Restarted from | Step size | Val. NLL | Test NLL | Reach |
+|:--|:--|:--|--:|--:|--:|--:|
+| Eye movements | Adam-Chol | — | 0.01 | 2.147 | 2.817 | 1900 |
+|  | PIVOT | — | 0.03 | 2.667 | 3.196 | — |
+|  | Adam-Frame | PIVOT, epoch 200 | 0.03 | 3.703 | 4.402 | — |
+|  | Adam-Chol | PIVOT, epoch 200 | 0.01 | 2.677 | 3.201 | — |
+|  | PIVOT | Adam-Chol, epoch 200 | 0.03 | 2.055 | 2.749 | 20 |
+|  | PIVOT | Adam-Chol, epoch 500 | 0.03 | 2.053 | 2.742 | 20 |
+| Miami housing | Adam-Chol | — | 0.03 | 1.056 | 0.731 | 1800 |
+|  | PIVOT | — | 0.03 | 1.351 | 1.093 | — |
+|  | Adam-Chol | PIVOT, epoch 200 | 0.03 | 1.358 | 1.091 | — |
+|  | PIVOT | Adam-Chol, epoch 200 | 0.03 | 1.047 | 0.714 | 120 |
+|  | PIVOT | Adam-Chol, epoch 500 | 0.03 | 1.048 | 0.717 | 120 |
 
 ## Getting Started
 
@@ -229,7 +326,7 @@ The 7 tests run in a few seconds on a CPU. They check that
 ```bash
 python experiments/prepare_data.py          # OpenML and torchvision data sets -> data/
 bash scripts/reproduce_synthetic.sh         # one Gaussian: 128 runs
-bash scripts/reproduce_density.sh           # mixture densities: 180 + 56 runs, EM reference
+bash scripts/reproduce_density.sh           # mixture densities: 180 + 84 runs, restarts, EM reference
 bash scripts/reproduce_classifiers.sh       # mixture classifiers: 112 runs
 bash scripts/reproduce_mechanism.sh         # constant step sizes, gradient noise, condition numbers, cost
 python experiments/summarize.py             # every result table, recomputed from results/
@@ -244,14 +341,16 @@ every run whose record exists, so an interrupted grid resumes where it stopped.
 | :-- | :-- | --: | :-- |
 | One Gaussian | `synthetic.txt` | 128 | d ∈ {8, 32} × spread ∈ {2, 4, 6, 8} × 4 methods × 4 step sizes |
 | Mixture densities | `density.txt` | 180 | 9 data sets × 5 methods × 4 step sizes |
-| Ablations | `density_ablation.txt` | 56 | 4 data sets × 7 variants |
+| Ablations | `density_ablation.txt` | 80 | 4 data sets × 6 variants × 3 step sizes (5 for the natural gradient) |
+| Location check | `density_ablation_location.txt` | 4 | Euclidean location on the 2 data sets of the restarts |
+| Restarts | `restarts_source.txt`, `restarts.txt` | 4 + 7 | each method restarted from the state of the other |
 | Mixture classifiers | `classifiers.txt` | 112 | 7 data sets × 4 methods × 4 step sizes |
 | Constant step sizes | `constant_lr*.txt` | 48 | 4 methods × 6 step sizes, reshuffled and i.i.d. minibatches |
 
 - **Records.** [`results/`](results) holds the JSON record of every run: its arguments, its learning curves every 20
   epochs (10 for constant step sizes), the epoch of the best validation value and diagnostics such as the spread of
-  the log-scales and how often the turn cap binds. `experiments/summarize.py` applies the selection rule of the paper
-  (step size and epoch on validation data) to these records.
+  the log-scales and how often the turn cap and the location clip bind. `experiments/summarize.py` applies the selection rule of the paper
+  (step size and epoch on validation data; a tie in the error goes to the lower validation NLL) to these records.
 - **Data.** The data sets are downloaded by `experiments/prepare_data.py` and are not tracked (see
   [`data/DATA_INSTRUCTIONS.md`](data/DATA_INSTRUCTIONS.md)).
 

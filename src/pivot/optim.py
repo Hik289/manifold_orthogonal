@@ -35,9 +35,31 @@ def cayley(Om):
     return torch.linalg.solve(eye - 0.5 * Om, eye + 0.5 * Om)
 
 
+def _polar_fallback(R):
+    """Polar factor in double precision, for when LAPACK's SVD fails to converge on a nearly orthogonal R (all singular
+    values close to one): first a double-precision SVD, then Q = R (R^T R)^(-1/2) through the eigenvectors of R^T R."""
+    R64 = R.double()
+    try:
+        U, _, Vh = torch.linalg.svd(R64)
+        return (U @ Vh).to(R.dtype)
+    except RuntimeError:
+        lam, V = torch.linalg.eigh(R64.transpose(-1, -2) @ R64)
+        return (R64 @ (V * lam.clamp_min(1e-300).rsqrt().unsqueeze(-2)) @ V.transpose(-1, -2)).to(R.dtype)
+
+
 def reorthonormalize(R):
     """Nearest rotation (polar factor) of each R; keeps det = +1."""
-    U, _, Vh = torch.linalg.svd(R)
+    try:
+        U, _, Vh = torch.linalg.svd(R)
+    except RuntimeError:     # rare non-convergence of the float32 SVD; the result is the same polar factor
+        U, Vh = None, None
+    if U is None:
+        Q = _polar_fallback(R)
+        det = torch.linalg.det(Q)
+        if (det < 0).any():   # cannot happen for a rotation drifted by rounding; kept for safety
+            Q = Q.clone()
+            Q[det < 0, :, -1] *= -1
+        return Q
     Q = U @ Vh
     det = torch.linalg.det(Q)
     if (det < 0).any():
@@ -78,6 +100,11 @@ class PIVOT(torch.optim.Optimizer):
         self.t = 0
         self.st = [dict() for _ in prims]
         self.n_cap, self.n_turn, self.max_turn = 0, 0, 0.0  # how often the turn cap binds
+        # bound C_beta on every entry of Adam's direction; the location direction is clipped at it, because the
+        # transport of its second moment to a turned frame can push the ratio above it (Appendix D of the paper)
+        b1, b2 = betas
+        self.c_beta = (1 - b1) / math.sqrt((1 - b2) * (1 - b1 * b1 / b2)) if b1 * b1 < b2 else float('inf')
+        self.n_clip, self.n_loc, self.max_loc = 0, 0, 0.0  # how often the location clip binds
 
     def _adam(self, st, key, g):
         if key not in st:
@@ -128,7 +155,17 @@ class PIVOT(torch.optim.Optimizer):
             # ---- Adam in the chart
             dz = -lr * self._adam(st, 'z', gz)
             dphi = -lr * self.rot_lr_mult * self._adam(st, 'phi', gphi)
-            dxi = -lr * self._adam(st, 'xi', gxi) if gxi is not None else None
+            if gxi is not None:
+                dir_xi = self._adam(st, 'xi', gxi)
+                if self.adam_norm:
+                    a_xi = dir_xi.abs()
+                    self.n_loc += a_xi.numel()
+                    self.max_loc = max(self.max_loc, float(a_xi.max()))
+                    self.n_clip += int((a_xi > self.c_beta).sum())
+                    dir_xi = dir_xi.clamp(-self.c_beta, self.c_beta)
+                dxi = -lr * dir_xi
+            else:
+                dxi = None
             # ---- map back to the manifold
             if dxi is not None:
                 if self.loc_chart:
