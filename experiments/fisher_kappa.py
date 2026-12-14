@@ -93,7 +93,7 @@ def main():
 
 def kappa_curve(d=32, spreads=None, c0=0.1):
     """kappa_A of every coordinate system against the spread S of the log-scales (d = 32, random axes);
-    writes out/kappa_curve.json for fig_mech.py"""
+    writes results/kappa_curve.json"""
     import numpy as np
     spreads = list(np.linspace(0.5, 8.0, 16)) if spreads is None else spreads
     I, J = torch.triu_indices(d, d, 1)
@@ -123,9 +123,8 @@ def kappa_curve(d=32, spreads=None, c0=0.1):
         res['radam'].append(kappa_A(F_fr, Pv))
         res['pivot'].append(kappa_A(F_se))
     out = dict(S=[float(x) for x in spreads], d=d, c0=c0, kappa=res)
-    os.makedirs(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out'), exist_ok=True)
-    json.dump(out, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'out', 'kappa_curve.json'), 'w'),
-              indent=1)
+    os.makedirs(os.path.join(ROOT, 'results'), exist_ok=True)
+    json.dump(out, open(os.path.join(ROOT, 'results', 'kappa_curve.json'), 'w'), indent=1)
     return out
 
 
